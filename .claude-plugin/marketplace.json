@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Official ai-coustics agent skills: speech enhancement, audio insight, and voice activity detection with the AIC SDK.",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "plugins": [
     {

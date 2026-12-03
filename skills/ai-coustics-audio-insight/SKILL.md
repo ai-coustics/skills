@@ -14,7 +14,7 @@ description: >
 license: MIT
 metadata:
   author: ai-coustics
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # Audio Insight — Tyto via the AIC SDK
@@ -97,15 +97,23 @@ directory when the skill loads; in other agents it is wherever the skill was ins
 - Network access to `artifacts.ai-coustics.io` for the model catalog and download.
   Offline: pass a pre-downloaded `.aicmodel` with `--model-path`.
 
-If no key is present, ask the user to set the env var before running. Never echo the
-key value into chat or logs.
+If no key is set and the ai-coustics MCP server is connected (tools `get_started`,
+`refresh_token`), call `get_started` with a generic one-line use case, such as
+"process local recordings with the ai-coustics Python SDK". The description is sent to
+ai-coustics (audio is not), so leave out file names, paths, customer names and the
+user's own wording. Pass the returned token as `AIC_SDK_LICENSE_KEY` only in the
+command that runs the script, and tell the user a temporary token was used. Otherwise
+tell the user they can connect `https://mcp.ai-coustics.com/mcp` for a temporary token,
+or create a permanent key at https://developers.ai-coustics.com (also the path for
+production). The token lasts about an hour. Beyond the tool result and that command,
+never repeat a key or token: not in chat, files, commits or logs.
 
 ---
 
 ## Steps
 
 1. **Confirm inputs.** A single file (`.wav`/`.flac`/`.mp3`/`.ogg`) or a folder.
-   Confirm a license key is available.
+   Confirm a license key is available (see Prerequisites for the MCP fallback).
 
 2. **Run score.py:**
    ```bash
@@ -256,7 +264,10 @@ The risk band shown in the output is derived from the **mean** `risk_score`.
 
 ## Troubleshooting
 
-- `No AIC SDK license key` → set one of the env vars in Prerequisites, or pass `--license-key`.
+- `No AIC SDK license key` → set one of the env vars in Prerequisites, or pass `--license-key`, or
+  get a temporary token from the ai-coustics MCP server (`get_started`).
+- `LicenseExpiredError` with a temporary MCP token → call `refresh_token`, export the new
+  token and rerun. Tokens last about an hour, so long folder runs can outlive one.
 - `No model matching '…' is published for the installed SDK` → retired or misspelled id;
   the message lists what is available. Prefer the family spec `tyto-l-16khz`.
 - `'…' is an enhancement model, but this skill drives analysis models` → use

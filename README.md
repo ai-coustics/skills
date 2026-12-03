@@ -33,6 +33,10 @@ Every skill here runs the AIC SDK locally. You need:
 - An AIC SDK license key exported as `AIC_SDK_LICENSE_KEY` (the scripts also accept
   `AIC_LICENSE_KEY` and `AIC_SDK_LICENSE`). Generate a self-service key at
   https://developers.ai-coustics.com.
+  - No key yet? Connect the ai-coustics MCP server and your agent gets a temporary
+    token itself (tool `get_started`). The Claude Code plugin above already includes it.
+    Other agents: `claude mcp add --transport http ai-coustics https://mcp.ai-coustics.com/mcp`
+    or the equivalent remote/HTTP MCP setting.
 
 Models download on first use to `~/.cache/aic-models`. Audio never leaves your machine.
 

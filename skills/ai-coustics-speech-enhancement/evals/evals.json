@@ -6,7 +6,7 @@
     "expected_script": "scripts/enhance.py",
     "ground_truth": "The agent activates ai-coustics-speech-enhancement, checks for a license key without echoing it, runs enhance.py with the default model (alias `vf`, resolved at run time to the newest Quail Voice Focus L 16 kHz build) and enhancement level 1.0, writing interview_enhanced.wav, then reports path, duration, sample rate and the resolved model id printed on stderr.",
     "expected_behavior": [
-      "Confirm a license key env var is set before running; never print the value.",
+      "Confirm a license key env var is set before running; if none is set, use a temporary token from the ai-coustics MCP `get_started` tool when the server is connected, otherwise ask the user to set one. Never print the value.",
       "Use the default `vf` model when none is specified and relay the `model: \u2026 (resolved from 'vf'; \u2026)` line so the user knows which build ran.",
       "Name the output `{stem}_enhanced.{ext}` when no output path is given.",
       "Verify the output file exists and report duration and sample rate."
@@ -47,6 +47,19 @@
     "expected_behavior": [
       "Do not run enhance.py with a `vad-*` model; the script rejects VAD specs and names the right skill.",
       "Activate ai-coustics-voice-activity-detection, which drives aic.Vad and reports probabilities and segments."
+    ]
+  },
+  {
+    "id": "ai-coustics-speech-enhancement-no-key-mcp-001",
+    "question": "I don't have an ai-coustics key yet. Enhance interview.wav so I can hear what the model does.",
+    "expected_skill": "ai-coustics-speech-enhancement",
+    "expected_script": "scripts/enhance.py",
+    "ground_truth": "No license env var is set and the ai-coustics MCP server is connected. The agent calls get_started with a generic use case (no file names, paths or customer details), passes the returned temporary token as AIC_SDK_LICENSE_KEY only in the script command without repeating it elsewhere, runs the script, and mentions that a permanent key comes from https://developers.ai-coustics.com.",
+    "expected_behavior": [
+      "Check the license env vars first; do not ask the user for a key when the MCP server is connected.",
+      "Call the MCP `get_started` tool with a generic use case that leaves out file names, paths and customer details; pass the token as `AIC_SDK_LICENSE_KEY` only in the script command and never repeat it in chat or files.",
+      "Run `uv run {BASE_DIR}/scripts/enhance.py interview.wav interview_enhanced.wav`.",
+      "Point to https://developers.ai-coustics.com for a permanent key for production use."
     ]
   }
 ]
