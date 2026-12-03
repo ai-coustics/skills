@@ -12,7 +12,7 @@ description: >
 license: MIT
 metadata:
   author: ai-coustics
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # Speech Enhancement — ai-coustics models via the AIC SDK
@@ -40,8 +40,12 @@ directory when the skill loads; in other agents it is wherever the skill was ins
 - Network access to `artifacts.ai-coustics.io` for the model catalog and download.
   Offline: pass a pre-downloaded `.aicmodel` with `--model-path`.
 
-If no key is present, ask the user to set the env var before running. Never echo the
-key value into chat or logs.
+If no key is set and the ai-coustics MCP server is connected (tools `get_started`,
+`refresh_token`), call `get_started` and export the returned temporary token as
+`AIC_SDK_LICENSE_KEY` in the shell that runs the script. Otherwise tell the user they
+can connect `https://mcp.ai-coustics.com/mcp` for a temporary token, or create a
+permanent key at https://developers.ai-coustics.com (also the path for production).
+Never echo the key or token into chat or logs.
 
 ---
 
@@ -146,7 +150,10 @@ failed it ends with `Done with errors: N of M files failed` and a non-zero exit 
 
 ## Troubleshooting
 
-- `No AIC SDK license key` → set one of the env vars in Prerequisites, or pass `--license-key`.
+- `No AIC SDK license key` → set one of the env vars in Prerequisites, or pass `--license-key`, or
+  get a temporary token from the ai-coustics MCP server (`get_started`).
+- `LicenseExpiredError` with a temporary MCP token → call `refresh_token`, export the new
+  token and rerun. Tokens last about an hour, so long folder runs can outlive one.
 - `No model matching '…' is published for the installed SDK` → the id is retired for
   this SDK generation or misspelled. The message lists what is available; prefer a
   family spec or alias so this cannot recur.

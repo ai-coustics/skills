@@ -6,7 +6,7 @@
     "expected_script": "scripts/score.py",
     "ground_truth": "The agent activates ai-coustics-audio-insight, checks for an AIC SDK license key without echoing it, runs score.py on the file (default `tyto-l-16khz`, resolved to the newest Tyto the SDK can load), and reports the mean risk_score with its band first, then the worst degradation dimension, noting that speaker_loudness is a neutral level meter and that scores are per 5-second window.",
     "expected_behavior": [
-      "Confirm a license key env var is set before running; ask the user to set one if missing, never print the value.",
+      "Confirm a license key env var is set before running; if none is set, use a temporary token from the ai-coustics MCP `get_started` tool when the server is connected, otherwise ask the user to set one. Never print the value.",
       "Run `uv run {BASE_DIR}/scripts/score.py call_0421.wav` in single-file mode.",
       "Lead with risk_score and its Good/Warn/Bad band, then the 'why' dimension.",
       "Do not describe risk_score as a perceptual or MOS-style quality score."
@@ -70,6 +70,19 @@
       "Name Quail Voice Focus as the remedy for interfering_speech.",
       "Point to the ai-coustics-speech-enhancement skill (alias `vf`) to apply it.",
       "Do not recommend Multi Speaker enhancement as the primary fix for competing speech."
+    ]
+  },
+  {
+    "id": "ai-coustics-audio-insight-no-key-mcp-001",
+    "question": "I haven't signed up for ai-coustics. Can you still score support_call.wav with Tyto?",
+    "expected_skill": "ai-coustics-audio-insight",
+    "expected_script": "scripts/score.py",
+    "ground_truth": "No license env var is set and the ai-coustics MCP server is connected. The agent calls get_started, exports the returned temporary token as AIC_SDK_LICENSE_KEY in the shell without printing it, runs the script, and mentions that a permanent key comes from https://developers.ai-coustics.com.",
+    "expected_behavior": [
+      "Check the license env vars first; do not ask the user for a key when the MCP server is connected.",
+      "Call the MCP `get_started` tool and export the token as `AIC_SDK_LICENSE_KEY`; never print the token.",
+      "Run `uv run {BASE_DIR}/scripts/score.py support_call.wav`.",
+      "Point to https://developers.ai-coustics.com for a permanent key for production use."
     ]
   }
 ]

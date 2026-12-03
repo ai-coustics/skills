@@ -6,7 +6,7 @@
     "expected_script": "scripts/detect.py",
     "ground_truth": "The agent activates ai-coustics-voice-activity-detection, checks for a license key without echoing it, runs detect.py with --out-csv, and reports speech coverage, segment count and first onset, noting that timestamps are already compensated for the VAD's prediction delay.",
     "expected_behavior": [
-      "Confirm a license key env var is set before running; never print the value.",
+      "Confirm a license key env var is set before running; if none is set, use a temporary token from the ai-coustics MCP `get_started` tool when the server is connected, otherwise ask the user to set one. Never print the value.",
       "Run `uv run {BASE_DIR}/scripts/detect.py interview.wav --out-csv <path>` with the default VAD Multi Speaker model.",
       "Lead with speech seconds/percent, segment count and first onset.",
       "Do not run the speech-enhancement or Tyto scripts for this request."
@@ -46,6 +46,19 @@
     "expected_behavior": [
       "Do not activate ai-coustics-voice-activity-detection as the primary skill.",
       "If VAD is mentioned, only as an optional way to check speech coverage before and after."
+    ]
+  },
+  {
+    "id": "ai-coustics-voice-activity-detection-no-key-mcp-001",
+    "question": "No SDK key on this machine yet, but find the speech segments in lobby.wav for me.",
+    "expected_skill": "ai-coustics-voice-activity-detection",
+    "expected_script": "scripts/detect.py",
+    "ground_truth": "No license env var is set and the ai-coustics MCP server is connected. The agent calls get_started, exports the returned temporary token as AIC_SDK_LICENSE_KEY in the shell without printing it, runs the script, and mentions that a permanent key comes from https://developers.ai-coustics.com.",
+    "expected_behavior": [
+      "Check the license env vars first; do not ask the user for a key when the MCP server is connected.",
+      "Call the MCP `get_started` tool and export the token as `AIC_SDK_LICENSE_KEY`; never print the token.",
+      "Run `uv run {BASE_DIR}/scripts/detect.py lobby.wav`.",
+      "Point to https://developers.ai-coustics.com for a permanent key for production use."
     ]
   }
 ]

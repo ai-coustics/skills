@@ -1,6 +1,6 @@
 {
   "name": "ai-coustics-skills",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Enhance speech, detect voice activity, and score call audio with ai-coustics models via the AIC SDK.",
   "displayName": "ai-coustics Skills",
   "author": {
@@ -8,6 +8,7 @@
     "url": "https://github.com/ai-coustics/skills"
   },
   "homepage": "https://docs.ai-coustics.com",
+  "privacyPolicyUrl": "https://ai-coustics.com/legal/privacy-policy",
   "repository": "https://github.com/ai-coustics/skills",
   "license": "MIT",
   "keywords": [
@@ -26,5 +27,11 @@
   ],
   "skills": [
     "./skills/"
-  ]
+  ],
+  "mcpServers": {
+    "ai-coustics": {
+      "type": "http",
+      "url": "https://mcp.ai-coustics.com/mcp"
+    }
+  }
 }
