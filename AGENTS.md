@@ -83,7 +83,9 @@ Skills must work with the newest SDK and the newest models without edits.
   server (`https://mcp.ai-coustics.com/mcp`, tool `get_started`, for a temporary
   token) when none is set. Never print the key.
 - In SKILL.md Prerequisites, tell the agent to use the MCP `get_started` token when no
-  key is set and the server is connected, and to ask the user otherwise.
+  key is set and the server is connected, and to ask the user otherwise. The use case
+  sent to `get_started` stays generic (no file names, paths, customer names or the
+  user's wording), and the token goes only into the command that runs the script.
 - Cache models in `~/.cache/aic-models`. Offer `--model-path` for offline use.
 - Accept both a single file and a folder. Folder mode mirrors the input tree.
 - Human-readable progress and tables go to stdout. Machine-readable results are

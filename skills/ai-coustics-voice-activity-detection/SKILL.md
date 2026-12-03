@@ -49,11 +49,15 @@ directory when the skill loads; in other agents it is wherever the skill was ins
   Offline: pass a pre-downloaded `.aicmodel` with `--model-path`.
 
 If no key is set and the ai-coustics MCP server is connected (tools `get_started`,
-`refresh_token`), call `get_started` and export the returned temporary token as
-`AIC_SDK_LICENSE_KEY` in the shell that runs the script. Otherwise tell the user they
-can connect `https://mcp.ai-coustics.com/mcp` for a temporary token, or create a
-permanent key at https://developers.ai-coustics.com (also the path for production).
-Never echo the key or token into chat or logs.
+`refresh_token`), call `get_started` with a generic one-line use case, such as
+"process local recordings with the ai-coustics Python SDK". The description is sent to
+ai-coustics (audio is not), so leave out file names, paths, customer names and the
+user's own wording. Pass the returned token as `AIC_SDK_LICENSE_KEY` only in the
+command that runs the script, and tell the user a temporary token was used. Otherwise
+tell the user they can connect `https://mcp.ai-coustics.com/mcp` for a temporary token,
+or create a permanent key at https://developers.ai-coustics.com (also the path for
+production). The token lasts about an hour. Beyond the tool result and that command,
+never repeat a key or token: not in chat, files, commits or logs.
 
 ---
 

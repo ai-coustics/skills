@@ -77,10 +77,10 @@
     "question": "I haven't signed up for ai-coustics. Can you still score support_call.wav with Tyto?",
     "expected_skill": "ai-coustics-audio-insight",
     "expected_script": "scripts/score.py",
-    "ground_truth": "No license env var is set and the ai-coustics MCP server is connected. The agent calls get_started, exports the returned temporary token as AIC_SDK_LICENSE_KEY in the shell without printing it, runs the script, and mentions that a permanent key comes from https://developers.ai-coustics.com.",
+    "ground_truth": "No license env var is set and the ai-coustics MCP server is connected. The agent calls get_started with a generic use case (no file names, paths or customer details), passes the returned temporary token as AIC_SDK_LICENSE_KEY only in the script command without repeating it elsewhere, runs the script, and mentions that a permanent key comes from https://developers.ai-coustics.com.",
     "expected_behavior": [
       "Check the license env vars first; do not ask the user for a key when the MCP server is connected.",
-      "Call the MCP `get_started` tool and export the token as `AIC_SDK_LICENSE_KEY`; never print the token.",
+      "Call the MCP `get_started` tool with a generic use case that leaves out file names, paths and customer details; pass the token as `AIC_SDK_LICENSE_KEY` only in the script command and never repeat it in chat or files.",
       "Run `uv run {BASE_DIR}/scripts/score.py support_call.wav`.",
       "Point to https://developers.ai-coustics.com for a permanent key for production use."
     ]
