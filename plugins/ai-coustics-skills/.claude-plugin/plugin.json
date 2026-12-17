@@ -21,6 +21,8 @@
     "voice-activity-detection",
     "vad",
     "turn-taking",
+    "parameter-tuning",
+    "grid-search",
     "voice-ai",
     "aic-sdk"
   ],

@@ -80,6 +80,20 @@ timestamps, as a table, CSV or JSON.
 - "Tune the VAD so our agent stops interrupting callers"
 - "Detect only the main speaker, ignore the TV in the background"
 
+### ai-coustics-parameter-tuning
+
+Grid-search the SDK parameters on your own labeled audio: VAD sensitivity, speech hold
+and minimum speech duration against speech segments, and the Quail enhancement level
+against the word error rate of your STT. Recommends a change only when the gain over
+the defaults holds on held-out clips, with an optional HTML or PDF report.
+
+**Use when:**
+
+- "Which VAD sensitivity should we ship for these labeled calls?"
+- "Find the enhancement level that gives the lowest WER with our STT"
+- "Are the default parameters right for our audio?"
+- "Run a parameter grid search on a public evaluation set and show me the report"
+
 ## Repository structure
 
 ```
@@ -89,6 +103,7 @@ skills/                   one directory per skill, kebab-case, ai-coustics- pref
     scripts/              uv-runnable scripts with inline dependencies
       _aic_models.py      shared model-discovery helper (identical copy per skill)
     references/           deep material loaded on demand (optional)
+    assets/               templates the scripts fill in (optional)
     evals/evals.json      trigger + behaviour test cases
     skill-card.md         owner, credentials, output, risks
 plugins/ai-coustics-skills/       Claude Code plugin bundling the catalog (symlinks into skills/)
