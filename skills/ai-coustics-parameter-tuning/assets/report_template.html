@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SDK parameter tuning</title>
+<style>
+:root{--bg:#fff;--ink:#1b1f24;--mut:#5b6570;--line:#e3e6ea;--card:#f5f6f8;--a:#2a6fdb;--a2:#c2701a;--a3:#1f8a70;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#14171b;--ink:#e8eaed;--mut:#9aa4af;--line:#2b3138;--card:#1c2025;
+--a:#5b94f0;--a2:#d08a3a;--a3:#3fae8e;--on:#0b1220}}
+@media print{:root{--bg:#fff;--ink:#1b1f24;--mut:#5b6570;--line:#e3e6ea;--card:#f5f6f8;--a:#2a6fdb;--a2:#c2701a;--a3:#1f8a70;--on:#fff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:32px 24px 48px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:32px 0 12px}
+.meta,.s,.note,figcaption{color:var(--mut);font-size:12.5px}figcaption{margin-bottom:6px}figcaption b{color:var(--ink)}
+.verdict{font-size:20px;line-height:1.4;margin:20px 0;padding-left:14px;border-left:3px solid var(--a);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.tile{background:var(--card);border-radius:8px;padding:12px 14px;break-inside:avoid}.tile .k{font-size:12px;color:var(--mut)}
+.v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}.v.sm{font-size:15px;padding:5px 0}
+pre{background:var(--card);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;margin:0}
+.snip{position:relative;margin-top:14px}.snip button{position:absolute;top:8px;right:8px}
+button,select{font:inherit;font-size:12.5px;color:var(--ink);
+background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 10px;cursor:pointer}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:24px}
+figure{margin:0;break-inside:avoid}svg{width:100%;height:auto;display:block}
+svg text{fill:var(--mut);font-size:11px}svg .g{stroke:var(--line);stroke-width:1}
+.leg,.sel{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin:6px 0}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}
+th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+th{cursor:pointer;color:var(--mut);font-weight:500;white-space:nowrap}
+tr.d td{background:var(--card)}tr.r td{background:color-mix(in srgb,var(--a) 14%,transparent);font-weight:600}
+#tip{white-space:pre-line;position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:12px;z-index:9}
+.bar{height:8px;border-radius:2px;display:inline-block;vertical-align:middle;margin-right:6px}
+@media print{button,select,.noprint{display:none!important}body{font-size:12px}h2{break-after:avoid}}
+</style></head><body><main id="app"></main><div id="tip" hidden></div>
+<script>
+const R = "__RESULTS_JSON__";
+try {
+const $ = s => document.querySelector(s);
+const PN = {sensitivity: "Sensitivity", speech_hold_duration: "Speech hold", minimum_speech_duration: "Minimum speech",
+  enhancement_level: "Enhancement level"};
+const MN = {f1: "F1", fpr: "False positive rate", wer: "WER", sub: "Substitutions", del: "Deletions", ins: "Insertions"};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const pn = k => esc(PN[k] || k), mn = k => esc(MN[k] || k[0].toUpperCase() + k.slice(1));
+const pv = (k, v) => +v.toFixed(3) + (/duration/.test(k) ? " s" : "");
+const pct = v => (v * 100).toFixed(1) + "%", pc0 = v => Math.round(v * 100) + "%";
+const dl = v => (v < 0 ? "-" : "+") + Math.abs(v * 100).toFixed(1);
+const O = R.objective.metric, SG = R.objective.direction === "max" ? 1 : -1, rec = R.recommendation;
+const RM = R.models.find(m => m.id === rec.model) || R.models[0];
+const same = (a, b) => R.params.every(p => a[p] === b[p]);
+const isRec = r => (r.m || rec.model) === rec.model && same(r.params, rec.params);
+const uq = (rows, k) => [...new Set(rows.map(r => r.params[k]))].sort((a, b) => a - b);
+const W = 560, H = 300, L = 46, RT = 14, T = 10, B = 38;
+const ticks = (a, b, n = 5) => Array.from({length: n + 1}, (_, i) => a + (b - a) * i / n);
+const tipOf = r => `<b>${R.params.map(p => `${pn(p)} ${pv(p, r.params[p])}`).join(", ")}</b><br>` +
+  R.metrics.map(m => `${mn(m)} ${pct(r.metrics[m])}`).join("<br>");
+const svg = (body, label) => `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${body}</svg>`;
+const axTitles = (x, y) => `<text x="${(L + W - RT) / 2}" y="${H - 4}" text-anchor="middle">${x}</text>` +
+  `<text transform="translate(11 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${y}</text>`;
+const key = (sty, t) => `<span><i class="sw" style="${sty}"></i>${t}</span>`;
+const ring = key("border:2px solid var(--ink);border-radius:50%;background:none", "Default");
+const dot = key("background:var(--ink);border-radius:50%", "Recommended");
+const pad = d => d[0] === d[1] ? [d[0] - 1, d[0] + 1] : d;
+function frame(o) {
+  o = {...o, xd: pad(o.xd), yd: pad(o.yd)};
+  const sx = v => L + (v - o.xd[0]) / (o.xd[1] - o.xd[0]) * (W - L - RT);
+  const sy = v => H - B - (v - o.yd[0]) / (o.yd[1] - o.yd[0]) * (H - B - T);
+  const gy = ticks(...o.yd).map(t => `<line class="g" x1="${L}" x2="${W - RT}" y1="${sy(t)}" y2="${sy(t)}"/>` +
+    `<text x="${L - 6}" y="${sy(t) + 4}" text-anchor="end">${pc0(t)}</text>`).join("");
+  const gx = (o.xt || ticks(...o.xd)).map(t => `<text x="${sx(t)}" y="${H - B + 16}" text-anchor="middle">${o.fx(t)}</text>`).join("");
+  return {sx, sy, head: gy + gx + axTitles(o.xl, o.yl)};
+}
+function line(o) {
+  const f = frame(o), at = (x, y) => `cx="${f.sx(x)}" cy="${f.sy(y)}"`;
+  const hl = (o.hl || []).map(h => `<line x1="${L}" x2="${W - RT}" y1="${f.sy(h.y)}" y2="${f.sy(h.y)}" stroke="${h.c}" ` +
+    `stroke-dasharray="5 4" stroke-width="1.5" data-tip="${esc(h.t)}"/>`).join("");
+  const ls = o.series.map(s => `<polyline fill="none" stroke="${s.c}" stroke-width="2" points="` +
+    s.pts.map(p => `${f.sx(p[0])},${f.sy(p[1])}`).join(" ") + `"/>` + (s.dots ? s.pts.map(p =>
+    `<circle ${at(p[0], p[1])} r="4" fill="${s.c}" stroke="var(--bg)" stroke-width="2" data-tip="${esc(p[2])}"/>`).join("") : "")).join("");
+  const mk = o.marks.map(k => k.r ? `<circle ${at(k.x, k.y)} r="5" fill="var(--ink)" stroke="var(--bg)" stroke-width="2" data-tip="${esc(k.tip)}"/>`
+    : `<circle ${at(k.x, k.y)} r="8" fill="transparent" stroke="var(--ink)" stroke-width="2" data-tip="${esc(k.tip)}"/>`).join("");
+  return svg(f.head + hl + ls + mk, o.xl + " versus " + o.yl);
+}
+function sweep(p) {
+  const C = ["var(--a)", "var(--a2)", "var(--a3)"], rows = R.models.flatMap(m => m.rows);
+  const ys = rows.map(r => r.metrics[O]).concat(R.models.map(m => m.baseline ? m.baseline[O] : 0));
+  const xs = uq(rows, p), at = r => ({x: r.params[p], y: r.metrics[O]});
+  const marks = rows.filter(r => r.is_default).map(r => ({...at(r), tip: "Default<br>" + tipOf(r)}));
+  const rr = RM.rows.find(r => same(r.params, rec.params));
+  marks.push({...at(rr), r: 1, tip: "Recommended<br>" + tipOf(rr)});
+  const base = R.models.filter(m => m.baseline);
+  const hl = base.map(m => ({y: m.baseline[O], c: C[R.models.indexOf(m)], t: `${esc(m.id)}: unprocessed audio, ${pct(m.baseline[O])}`}));
+  const series = R.models.map((m, i) => ({c: C[i], dots: 1,
+    pts: [...m.rows].sort((a, b) => a.params[p] - b.params[p]).map(r => [r.params[p], r.metrics[O], tipOf(r)])}));
+  const leg = (R.models.length > 1 ? R.models.map((m, i) => key(`background:${C[i]}`, esc(m.id))) : [])
+    .concat(base.length ? [key("height:0;border-top:2px dashed var(--mut);border-radius:0;vertical-align:3px", "Unprocessed audio")] : [], ring, dot);
+  return `<div class="leg">${leg.join("")}</div>` + line({xd: [xs[0], xs.at(-1)], yd: [0, Math.max(...ys) * 1.1], xt: xs, fx: v => +v.toFixed(2),
+    xl: pn(p), yl: mn(O), series, hl, marks});
+}
+function stack() {
+  const K = ["sub", "del", "ins"], C = ["var(--a)", "var(--a2)", "var(--a3)"], tot = m => K.reduce((s, k) => s + m[k], 0);
+  const rows = [["Unprocessed", RM.baseline], ["Default", rec.default_metrics], ["Recommended", rec.metrics]];
+  const mx = Math.max(...rows.map(r => tot(r[1]))), bw = W - 110 - 60;
+  const bars = rows.map(([n, m], i) => {
+    let x = 110;
+    const y = 50 + i * 70, segs = K.map((k, j) => {
+      const w = m[k] / mx * bw, s = `<rect x="${x}" y="${y}" width="${Math.max(w - 2, 0)}" height="30" rx="3" fill="${C[j]}" ` +
+        `data-tip="${esc(n + "<br>" + mn(k) + " " + pct(m[k]))}"/>`;
+      x += w;
+      return s;
+    }).join("");
+    return `<text x="104" y="${y + 19}" text-anchor="end">${n}</text>${segs}<text x="${x + 4}" y="${y + 19}">${pct(tot(m))}</text>`;
+  }).join("");
+  const leg = K.map((k, j) => key(`background:${C[j]}`, mn(k))).join("");
+  return `<div class="leg">${leg}</div>` + svg(bars, "Substitutions, deletions and insertions");
+}
+
+const sel = {...rec.params};
+const va = R.params.filter(p => uq(RM.rows, p).length > 1), [px, py] = va, rest = va.slice(2);
+function heat() {
+  const rows = RM.rows.filter(r => R.params.every(p => p === px || p === py || r.params[p] === sel[p]));
+  const xs = uq(rows, px), ys = uq(rows, py), v = rows.map(r => r.metrics[O] * SG), lo = Math.min(...v), hi = Math.max(...v);
+  const cw = (W - L - RT) / xs.length, ch = (H - B - T) / ys.length;
+  const cx = i => L + i * cw, cy = j => T + (ys.length - 1 - j) * ch;
+  const cells = rows.map(r => {
+    const x = cx(xs.indexOf(r.params[px])), y = cy(ys.indexOf(r.params[py])), t = (r.metrics[O] * SG - lo) / (hi - lo || 1);
+    const box = (n, d, w) => `<rect x="${x + n}" y="${y + n}" width="${cw - 2 * n}" height="${ch - 2 * n}" fill="none" ` +
+      `stroke="var(--ink)" stroke-width="${w}" stroke-dasharray="${d}"/>`;
+    return `<g data-tip="${esc(tipOf(r))}"><rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="var(--a)" ` +
+      `fill-opacity="${.08 + .92 * t}" stroke="var(--bg)" stroke-width="2"/>` +
+      (xs.length < 11 ? `<text x="${x + cw / 2}" y="${y + ch / 2 + 4}" text-anchor="middle" style="fill:${t > .55 ? "var(--on)" : "var(--ink)"}">` +
+        `${(r.metrics[O] * 100).toFixed(1)}</text>` : "") +
+      (r.is_default ? box(4, "4 3", 2) : "") + (same(r.params, rec.params) ? box(r.is_default ? 8 : 4, "0", 2.5) : "") + "</g>";
+  }).join("");
+  const tx = xs.map((x, i) => `<text x="${cx(i) + cw / 2}" y="${H - B + 16}" text-anchor="middle">${pv(px, x)}</text>`).join("");
+  const ty = ys.map((y, j) => `<text x="${L - 6}" y="${cy(j) + ch / 2 + 4}" text-anchor="end">${pv(py, y)}</text>`).join("");
+  return svg(cells + tx + ty + axTitles(pn(px), pn(py)), `${mn(O)} by ${pn(px)} and ${pn(py)}`);
+}
+
+function pr() {
+  const c = RM.curves, lo = Math.floor(Math.min(...c.pr.map(p => p[1])) * 10) / 10;
+  const at = (m, n, r) => ({x: m.recall, y: m.precision, r, tip: `${n}<br>Recall ${pct(m.recall)}<br>Precision ${pct(m.precision)}`});
+  return line({xd: [0, 1], yd: [lo, 1], fx: pc0, xl: "Recall", yl: "Precision", series: [{c: "var(--a)", pts: c.pr}],
+    marks: [at(rec.default_metrics, "Default"), at(rec.metrics, "Recommended", 1)]});
+}
+
+const flat = R.models.flatMap(m => m.rows.map(r => ({m: m.id, ...r})));
+const st = {k: "m:" + O, d: -SG, all: false};
+const val = (r, k) => k === "model" ? r.m : k[0] === "p" ? r.params[k.slice(2)] : r.metrics[k.slice(2)];
+function table() {
+  const cols = (R.models.length > 1 ? [["model", "Model"]] : []).concat(R.params.map(p => ["p:" + p, pn(p)]), R.metrics.map(m => ["m:" + m, mn(m)]));
+  const rows = [...flat].sort((a, b) => (val(a, st.k) < val(b, st.k) ? -1 : val(a, st.k) > val(b, st.k) ? 1 : 0) * st.d);
+  const th = cols.map(([k, n]) => `<th data-k="${esc(k)}">${n}${k === st.k ? (st.d > 0 ? " ↑" : " ↓") : ""}</th>`).join("");
+  const tr = rows.map((r, i) => `<tr class="${isRec(r) ? "r" : r.is_default ? "d" : ""}"${i < 15 || st.all ? "" : " hidden"}>` +
+    cols.map(([k]) => `<td>${k === "model" ? esc(r.m) : k[0] === "p" ? pv(k.slice(2), r.params[k.slice(2)]) :
+      pct(r.metrics[k.slice(2)])}</td>`).join("") + "</tr>").join("");
+  $("#tbl").innerHTML = `<table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+  $("#more").textContent = st.all ? "Show top 15" : `Show all ${rows.length}`;
+  $("#more").hidden = rows.length <= 15;
+}
+
+const hasMin = (R.clips || []).some(c => c.minutes != null);
+function clipRows() {
+  const cs = (R.clips || []).map(c => ({...c, d: c.recommended - c.default})).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 10);
+  const mx = cs.length ? Math.abs(cs[0].d) || 1 : 1;
+  const min = c => hasMin ? `<td>${c.minutes == null ? "" : (+c.minutes).toFixed(2)}</td>` : "";
+  return cs.map(c => `<tr><td>${esc(c.id)}</td>${min(c)}<td>${pct(c.default)}</td><td>${pct(c.recommended)}</td><td>` +
+    `<i class="bar" style="width:${Math.abs(c.d) / mx * 70}px;background:${c.d * SG > 0 ? "var(--a)" : "var(--mut)"}"></i>${dl(c.d)} pp</td></tr>`).join("");
+}
+
+const tile = (k, v, s, sm) => `<div class="tile"><div class="k">${k}</div><div class="v${sm ? " sm" : ""}">${v}</div><div class="s">${s}</div></div>`;
+const sec = (h, b) => `<section><h2>${h}</h2>${b}</section>`;
+const fig = (t, d, b) => `<figure><figcaption><b>${t}</b> ${d}</figcaption>${b}</figure>`;
+const sels = rest.map(p => `<label>${pn(p)} <select data-p="${esc(p)}">${uq(RM.rows, p).map(x =>
+  `<option value="${x}"${x === sel[p] ? " selected" : ""}>${pv(p, x)}</option>`).join("")}</select></label>`).join("");
+const keyBox = "Dashed box: default. Solid box: recommended. Darker is better.";
+const none = `<p class="note">Every parameter has a single value, so there is no sweep to plot.</p>`, charts = R.task === "vad" ? [
+  va.length < 2 ? fig(mn(O) + (va[0] ? " by " + pn(va[0]) : ""), "", va[0] ? sweep(va[0]) : none) :
+    fig(mn(O) + " by " + pn(px) + " and " + pn(py), keyBox,
+      (rest.length ? `<div class="sel noprint" id="sel">${sels}</div>` : "") + `<div id="hs">${heat()}</div>`),
+  fig("Precision-recall curve", `AUROC ${RM.curves.auroc.toFixed(3)}, AUPRC ${RM.curves.auprc.toFixed(3)}.`, `<div class="leg">${ring}${dot}</div>${pr()}`)
+] : [
+  fig(mn(O) + (va[0] ? " by " + pn(va[0]) : ""), "Lower is better.", va[0] ? sweep(va[0]) : none),
+  fig("Error types", `for ${esc(rec.model)}, as a share of reference words.`, stack())
+];
+const sg = rec.significant, gainNote = sg ? "" : `<p class="note">The gain is not significant, so the recommendation is to keep the defaults. ` +
+  `Best grid point, not separated ` +
+  `from the default: ${R.models.length > 1 ? esc(rec.best_model || rec.model) + ", " : ""}` +
+  `${R.params.map(p => `${pn(p)} ${pv(p, rec.best_params[p])}`).join(", ")} (${mn(O)} ${pct(rec.best_metrics[O])}).</p>`;
+$("#app").innerHTML = `<h1>SDK parameter tuning</h1><div class="meta">${esc([RM.loaded_id, R.dataset.name, R.dataset.clips + " clips",
+  R.dataset.minutes != null && (+R.dataset.minutes).toFixed(1) + " min", "SDK " + R.sdk_version, R.stt && "STT " + R.stt,
+  R.created.slice(0, 10)].filter(Boolean).join(" · "))}</div>` +
+  `<p class="verdict">${esc(rec.verdict)}</p>` +
+  sec(sg ? "Recommended parameters" : "Recommended parameters: keep the defaults",
+    `<div class="tiles">${R.models.length > 1 ? tile("Model", esc(rec.model), "", 1) : ""}` +
+    R.params.map(p => tile(pn(p), pv(p, rec.params[p]), (sg ? "default " : "keep default ") + pv(p, RM.default[p]))).join("") + `</div>` +
+    `<div class="tiles">${tile((sg ? "Gain in " : "Best grid point gain in ") + mn(O), dl(rec.delta) + " pp", "on all clips")}` +
+    tile("Held-out gain", dl(rec.cv_delta) + " pp", `95% CI ${dl(rec.ci[0])} to ${dl(rec.ci[1])} pp`) +
+    R.metrics.map(m => tile(mn(m), pct(rec.metrics[m]), "default " + pct(rec.default_metrics[m]))).join("") + `</div>${gainNote}` +
+    `<div class="snip"><pre id="code">${esc(rec.snippet)}</pre><button id="copy" class="noprint">Copy</button></div>`) +
+  sec("Charts", `<div class="charts">${charts.join("")}</div>`) +
+  sec("All parameter combinations", `<div id="tbl"></div><p class="note">Shaded row: default. Highlighted row: recommended. ` +
+    `Click a header to sort. <button id="more" class="noprint"></button></p>`) +
+  sec("Clips with the largest change", `<table><thead><tr><th>Clip</th>${hasMin ? "<th>Minutes</th>" : ""}<th>Default ${mn(O)}</th>` +
+    `<th>Recommended ${mn(O)}</th><th>Difference</th></tr></thead><tbody>${clipRows()}</tbody></table>`) +
+  `<p class="note" style="margin-top:32px">Method: grid search, pooled metric over all clips. ` +
+  `Held-out gain scores each clip with the grid point chosen on the other folds; ` +
+  `its interval is a paired bootstrap over clips. ` +
+  `Results hold for this dataset${R.stt ? " and this STT (" + esc(R.stt) + ")" : ""}.</p>`;
+
+table();
+$("#tbl").onclick = e => { const k = e.target.dataset.k; if (k) { st.d = k === st.k ? -st.d : 1; st.k = k; table(); } };
+$("#more").onclick = () => { st.all = !st.all; table(); };
+$("#copy").onclick = e => { navigator.clipboard.writeText(rec.snippet); e.target.textContent = "Copied"; };
+if ($("#sel")) $("#sel").onchange = e => { sel[e.target.dataset.p] = +e.target.value; $("#hs").innerHTML = heat(); };
+addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-tip]"), tip = $("#tip");
+  tip.hidden = !t;
+  if (t) { tip.textContent = t.dataset.tip.replaceAll("<br>", "\n"); tip.style.left = Math.min(e.clientX + 12, innerWidth - 220) + "px"; tip.style.top = e.clientY + 14 + "px"; }
+});
+} catch (e) {
+  const p = Object.assign(document.createElement("p"), {className: "verdict", textContent: "Could not render this report: " + e.message});
+  document.getElementById("app").replaceChildren(p);
+}
+</script></body></html>
