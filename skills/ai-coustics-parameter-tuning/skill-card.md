@@ -21,7 +21,7 @@ Do not paste the license key into prompts, logs or output. Use least-privilege k
 ## Known risks and mitigations
 - **Data handling:** SDK processing and the default `whisper:` STT run locally. `deepgram:<model>` uploads each clip to Deepgram, and `cmd:<command>` sends audio wherever that command sends it. The skill states this where the option is described.
 - **Overfitting to a small set:** a grid optimum on few clips can be noise. The skill recommends a change only when the held-out gain's 95% interval excludes zero, and says to keep the defaults otherwise.
-- **Labels decide the answer:** primary-speaker labels suit VAD Voice Focus, all-speaker labels suit VAD Multi Speaker. The skill states which labels each model needs.
+- **Labels decide the answer:** speech segments and transcripts of the primary speaker suit the Voice Focus models, those of every speaker suit the Multi Speaker models. The skill states which labels each model needs.
 - **Public sets are a starting point:** they are small and licensed for evaluation. The skill tells the user to confirm values on their own recordings.
 - **Transcripts on disk:** `stt_cache/` holds text of the user's audio. The skill says to keep it out of anything shared.
 

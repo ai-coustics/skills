@@ -22,6 +22,7 @@
       "Run `uv run --with faster-whisper {BASE_DIR}/scripts/tune.py <data> --model quail-vf --stt whisper:small`.",
       "Use the STT the user named instead of a different one.",
       "Report the unprocessed-audio baseline next to the default and recommended settings.",
+      "Check that the transcripts cover the primary speaker only, as Quail Voice Focus expects.",
       "State that the best level depends on the STT and should be rerun if the STT changes."
     ]
   },

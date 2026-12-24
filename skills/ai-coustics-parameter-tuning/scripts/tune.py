@@ -38,6 +38,9 @@ OBJECTIVES = {"vad": ["f1", "f0.5", "f2", "accuracy"], "wer": ["wer"]}
 CHROMES = ["google-chrome", "chromium", "chromium-browser", "microsoft-edge", "chrome",
            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]
+HOLD_NOTE = ("Speech hold trade-off: a shorter hold can split speech into fragments and signal end of speech too early; a longer hold adds "
+             "end-of-turn latency. The frame-wise score does not measure either, so check turn-taking in your application. "
+             "https://docs.ai-coustics.com/models/voice-activity-detection/vad#speech-hold-duration")
 _cache, _lock = {}, threading.Lock()
 
 
@@ -271,6 +274,26 @@ def parse_grid(task, specs, defaults):
     return {k: sorted({round(float(v), 4) for v in [*grid[k], defaults[k]]}) for k in grid}
 
 
+def conclude(objective, names, configs, scores, default, best, significant, cv, ci, clips, raw=None):
+    """Verdict text, and whether unprocessed audio (WER raw, None for VAD) beats every setting tested."""
+    fmt, name, on = "{:.1%}".format, objective.upper(), f"on {clips} clips"
+    (mi, params), (di, base) = configs[best], configs[default]
+    if raw is not None and raw < scores[best]:
+        return (f"Do not enable enhancement on this evidence: unprocessed audio scores {name} {fmt(raw)} with this STT, lower than "
+                f"the best setting tested ({fmt(scores[best])} {on})."), True
+    if best == default:
+        return f"Keep the defaults on {names[di]}: no grid point beats them ({name} {fmt(scores[default])} {on}).", False
+    tail = (f"{name} {fmt(scores[default])} to {fmt(scores[best])} {on} "
+            f"(held-out change {100 * cv:+.1f} points, 95% CI {100 * ci[0]:+.1f} to {100 * ci[1]:+.1f})")
+    if significant:
+        changed = ", ".join(f"{k} {v:g}" for k, v in params.items() if v != base[k] or mi != di)
+        return f"Use {changed} on {names[mi]}: {tail}.", False
+    point = ", ".join(f"{k} {v:g}" for k, v in params.items()) + ("" if mi == di else f" on {names[mi]}")
+    also = f" Unprocessed audio scores {fmt(raw)}, also lower than the default." if raw is not None and raw < scores[default] else ""
+    return (f"Keep the defaults on {names[di]}: the best grid point ({point}) moves {tail}, which this dataset cannot separate "
+            f"from the default.{also} Add more representative recordings and rerun to settle it."), False
+
+
 def standalone_recommendation(rec):
     """recommendation.json: when unprocessed audio wins, carry no model or parameters that a script could apply."""
     return rec | {"model": None, "params": {}} if rec["unprocessed_wins"] else rec
@@ -364,27 +387,19 @@ def main():
     row = lambda j: {k: float(total[k][j]) for k in shown}
     best, ci, cv, significant = recommend(task, objective, stats, default)
     pick = best if significant else default
-    (mi, params), fmt = configs[pick], (lambda v: f"{v:.1%}")
-    changed = {k: v for k, v in params.items() if v != defaults[0][k] or mi != 0}
+    mi, params = configs[pick]
     delta = row(best)[objective] - row(default)[objective]
-    tail = f"{objective.upper()} {fmt(row(default)[objective])} to {fmt(row(best)[objective])} on {len(clips)} clips " \
-           f"(held-out change {100 * cv:+.1f} points, 95% CI {100 * ci[0]:+.1f} to {100 * ci[1]:+.1f})"
-    verdict = (f"Keep the defaults on {a.model[0]}: no grid point beats them ({objective.upper()} {fmt(row(default)[objective])} "
-               f"on {len(clips)} clips)." if best == default else
-               f"Use {', '.join(f'{k} {v:g}' for k, v in changed.items())} on {a.model[mi]}: {tail}." if significant else
-               f"Keep the defaults on {a.model[0]}: the best grid point ({', '.join(f'{k} {v:g}' for k, v in configs[best][1].items())}"
-               f"{'' if configs[best][0] == 0 else ' on ' + a.model[configs[best][0]]}) moves {tail}, "
-               "which this dataset cannot separate from the default.")
-    raw_wins = task == "wer" and extra[0]["baseline"]["wer"] < row(pick)["wer"]
-    if raw_wins:
-        verdict = (f"Do not enable enhancement on this evidence: unprocessed audio scores WER {fmt(extra[0]['baseline']['wer'])} with "
-                   f"this STT, lower than the best setting tested here ({fmt(row(pick)['wer'])} on {len(clips)} clips).")
+    raw = extra[0]["baseline"] if task == "wer" else None
+    verdict, raw_wins = conclude(objective, a.model, configs, total[objective], default, best, significant, cv, ci, len(clips),
+                                 raw and raw["wer"])
+    note = HOLD_NOTE if params.get("speech_hold_duration") != defaults[0].get("speech_hold_duration") else None
     enum = "VadParameter" if task == "vad" else "EnhancerParameter" if V4 else "ProcessorParameter"
     snippet = "\n".join([f"# {models[mi].get_id()}", f"ctx = {'vad' if task == 'vad' else 'enhancer' if V4 else 'processor'}.get_context()"]
                         + [f"ctx.set_parameter(aic.{enum}.{SDK_NAME[k]}, {v:g})" for k, v in params.items()])
     if raw_wins:
-        snippet, significant = "# Unprocessed audio scored a lower WER than the best setting tested: no parameters to apply.", False
-    clip_score = lambda j: metrics(task, stats[j])[objective]
+        snippet, significant = "# Unprocessed audio scored a lower WER than every setting tested: no parameters to apply.", False
+    clip_score = lambda s: metrics(task, s)[objective]
+    default_clips, picked_clips = clip_score(stats[default]), clip_score(base if raw_wins else stats[pick])
     res = {
         "task": task, "created": datetime.datetime.now().isoformat(timespec="seconds"), "sdk_version": aic.get_sdk_version(),
         "dataset": {"name": Path(a.data).resolve().name, "clips": len(clips), "minutes": round(sum(minutes), 1)},
@@ -393,15 +408,15 @@ def main():
         "models": [{"id": a.model[i], "loaded_id": m.get_id(), "default": defaults[i], **extra[i],
                     "rows": [{"params": p, "metrics": row(j), "is_default": p == defaults[i]}
                              for j, (k, p) in enumerate(configs) if k == i]} for i, m in enumerate(models)],
-        "recommendation": {"model": a.model[mi], "params": params, "metrics": row(pick), "default_metrics": row(default),
+        "recommendation": {"model": a.model[mi], "params": params, "metrics": raw if raw_wins else row(pick), "default_metrics": row(default),
                            "best_model": a.model[configs[best][0]], "best_params": configs[best][1], "best_metrics": row(best),
-                           "delta": delta, "ci": ci, "cv_delta": cv, "significant": significant, "unprocessed_wins": bool(raw_wins),
-                           "verdict": verdict, "snippet": snippet},
-        "clips": [{"id": c["id"], "minutes": round(minutes[n], 2), "default": float(clip_score(default)[n]),
-                   "recommended": float(clip_score(pick)[n])}
+                           "delta": delta, "ci": ci, "cv_delta": cv, "significant": significant, "unprocessed_wins": raw_wins,
+                           "verdict": verdict, "note": note, "snippet": snippet},
+        "clips": [{"id": c["id"], "minutes": round(minutes[n], 2), "default": float(default_clips[n]),
+                   "recommended": float(picked_clips[n])}
                   for n, c in enumerate(clips)],
     }
-    print(f"{verdict}\n\n{snippet}")
+    print("\n\n".join(filter(None, [verdict, note, snippet])))
     if not out:
         return print("\nNo files written: pass --out DIR to keep the results and get a report.", file=sys.stderr)
     (out / "results.json").write_text(json.dumps(res, indent=1))

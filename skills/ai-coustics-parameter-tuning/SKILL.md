@@ -29,8 +29,8 @@ model decides the task:
 |---|---|---|---|---|
 | VAD Voice Focus | `vad-vf` | `sensitivity`, `speech_hold_duration`, `minimum_speech_duration` | speech segments of the primary speaker | frame-wise F1 |
 | VAD Multi Speaker | `vad-ms` | same | speech segments of every speaker | frame-wise F1 |
-| Quail Voice Focus | `quail-vf` | `enhancement_level` | transcript | WER of an STT on the enhanced audio |
-| Quail Multi Speaker | `quail-ms` | `enhancement_level` | transcript | WER of an STT on the enhanced audio |
+| Quail Voice Focus | `quail-vf` | `enhancement_level` | transcript of the primary speaker only | WER of an STT on the enhanced audio |
+| Quail Multi Speaker | `quail-ms` | `enhancement_level` | transcript of every speaker | WER of an STT on the enhanced audio |
 
 **Nothing here is pinned to an SDK or model generation.** Aliases and family specs
 resolve at run time to the newest build the installed SDK can load. Parameter defaults,
@@ -87,9 +87,14 @@ Run from the user's project directory.
    uv run --with faster-whisper {BASE_DIR}/scripts/tune.py DATA --model quail-vf --stt whisper:small --out tuning/quail --html
    ```
 
+   For Quail, use the STT the user runs in production. If they target no specific STT,
+   run the search once per STT with at least two different ones and a separate `--out`
+   for each, then compare the verdicts: STTs can prefer different enhancement levels.
 5. **Report the printed verdict and code snippet.** The verdict names the values that
    differ from the defaults; the snippet sets every searched parameter. Then apply the
-   values where the user's code creates the VAD or enhancer context.
+   values where the user's code creates the VAD or enhancer context. If the speech hold
+   changes, pass on the printed trade-off note. If the verdict is inconclusive, suggest
+   collecting more representative recordings.
 
 ---
 
@@ -126,12 +131,14 @@ Quail variants in one run, for example the L and S sizes. A VAD run takes one mo
 | `--jobs N` | Worker threads (default: CPU count, at most 16). |
 | `--license-key KEY` | Override the license env vars. |
 
-Use the STT the user runs in production for `--stt`, because the best enhancement level
-depends on it.
-
 VAD parameter direction: a lower `sensitivity` threshold detects more speech,
 `minimum_speech_duration` delays speech onsets and `speech_hold_duration` delays speech
 ends. For late or missed onsets search with `--objective f2`; for false triggers `f0.5`.
+
+The [speech hold](https://docs.ai-coustics.com/models/voice-activity-detection/vad#speech-hold-duration)
+is a trade-off that the frame-wise score does not capture. A shorter hold can split speech
+into fragments and signal end of speech too early; a longer hold adds end-of-turn latency.
+The right balance depends on the user's application.
 
 ---
 
@@ -140,8 +147,8 @@ ends. For late or missed onsets search with `--objective f2`; for false triggers
 The verdict and snippet go to stdout. With `--out DIR`:
 
 - `recommendation.json`: the model, parameter values, metrics, held-out gain with its
-  interval and the verdict. When unprocessed audio wins, `model` is null and `params` is
-  empty.
+  interval and the verdict. When unprocessed audio beats every setting tested, `model` is
+  null, `params` is empty and `metrics` are those of the unprocessed audio.
 - `results.json`: every grid point and every clip.
 - `report.html`, `report.pdf` on request: verdict, grid heatmap or WER curve, the full
   table and per-clip scores, rendered from `assets/report_template.html`.
@@ -177,10 +184,12 @@ The verdict and snippet go to stdout. With `--out DIR`:
 - **"No clips with a 'speech' label"**: the model is a VAD but the data has transcripts
   only (or the reverse). Check the layout in step 3.
 - **Verdict says to keep the defaults**: either no grid point beats them or the gain
-  does not hold out. Add clips, or narrow the grid around the best point with `--grid`.
+  does not hold out. Add more representative recordings, or narrow the grid around the
+  best point with `--grid`.
 - **Verdict says not to enable enhancement**: unprocessed audio scored a lower WER than
   every setting tested with this STT. Check that the transcripts cover the speakers the
-  model keeps before concluding.
+  model keeps before concluding: with Quail Voice Focus, a transcript that includes
+  background speakers turns their words into deletions.
 - **No labels at all**: use ai-coustics-voice-activity-detection to inspect raw
   probabilities, or label a sample first. This skill needs ground truth.
 - **VAD Multi Speaker on the public sets**: they label the primary speaker only, so

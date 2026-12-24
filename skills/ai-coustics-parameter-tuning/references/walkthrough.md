@@ -34,6 +34,9 @@ this repository. You need `uv` and an SDK license key in the environment.
    Wrote recommendation.json, report.html, report.pdf, results.json to out/vad_vf_drive_thru/
    ```
 
+   Because the speech hold changes, the script also prints a note on the speech hold
+   trade-off between the verdict and the snippet (left out above).
+
 3. Open `out/vad_vf_drive_thru/report.html`. It shows the verdict, a heatmap of the
    grid, the precision-recall curve, every grid point in a sortable table and the
    per-clip scores. `recommendation.json` carries the same verdict for scripts.

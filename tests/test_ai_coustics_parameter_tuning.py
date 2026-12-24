@@ -169,3 +169,34 @@ def test_report_template_has_one_results_token():
 def test_results_do_not_record_the_stt_command_line():
     assert tune.stt_label("cmd:curl -H 'Authorization: Bearer abc' -T {wav} https://stt.example") == "cmd"
     assert tune.stt_label("whisper:small") == "whisper:small"
+
+
+LEVELS = [(0, {"enhancement_level": 0.7}), (0, {"enhancement_level": 0.8})]
+
+
+def _conclude(scores, best, significant, raw, configs=LEVELS, names=("quail",)):
+    return tune.conclude("wer", names, configs, scores, 1, best, significant, -0.02, [-0.04, 0.01], 34, raw)
+
+
+def test_verdict_does_not_claim_unprocessed_audio_beats_a_better_setting():
+    verdict, raw_wins = _conclude([0.1749, 0.1964], best=0, significant=False, raw=0.1875)
+    assert not raw_wins and verdict.startswith("Keep the defaults on quail")
+    assert "Unprocessed audio scores 18.8%, also lower than the default." in verdict
+    assert "more representative recordings" in verdict
+
+
+@pytest.mark.parametrize("best,significant", [(0, True), (0, False), (1, False)])
+def test_verdict_unprocessed_audio_beats_every_setting(best, significant):
+    scores = [0.18, 0.19] if best == 0 else [0.2, 0.19]
+    verdict, raw_wins = _conclude(scores, best, significant, raw=0.17)
+    assert raw_wins and verdict.startswith("Do not enable enhancement")
+    assert f"best setting tested ({scores[best]:.1%}" in verdict
+
+
+def test_verdict_recommends_only_a_significant_change():
+    assert _conclude([0.15, 0.2], 0, True, raw=0.25)[0].startswith("Use enhancement_level 0.7 on quail: WER 20.0% to 15.0%")
+    inconclusive, _ = _conclude([0.15, 0.2], 0, False, raw=0.25)
+    assert "Unprocessed" not in inconclusive and "more representative recordings" in inconclusive
+    assert "no grid point beats them" in _conclude([0.25, 0.2], 1, False, raw=0.25)[0]
+    other = [(1, {"enhancement_level": 0.8}), LEVELS[1]]  # same level on another model is still a change
+    assert "Use enhancement_level 0.8 on small" in _conclude([0.15, 0.2], 0, True, 0.25, other, ("large", "small"))[0]

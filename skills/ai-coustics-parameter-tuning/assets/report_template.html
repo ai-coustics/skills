@@ -44,10 +44,10 @@ const pn = k => esc(PN[k] || k), mn = k => esc(MN[k] || k[0].toUpperCase() + k.s
 const pv = (k, v) => +v.toFixed(3) + (/duration/.test(k) ? " s" : "");
 const pct = v => (v * 100).toFixed(1) + "%", pc0 = v => Math.round(v * 100) + "%";
 const dl = v => (v < 0 ? "-" : "+") + Math.abs(v * 100).toFixed(1);
-const O = R.objective.metric, SG = R.objective.direction === "max" ? 1 : -1, rec = R.recommendation;
+const O = R.objective.metric, SG = R.objective.direction === "max" ? 1 : -1, rec = R.recommendation, U = rec.unprocessed_wins;
 const RM = R.models.find(m => m.id === rec.model) || R.models[0];
 const same = (a, b) => R.params.every(p => a[p] === b[p]);
-const isRec = r => (r.m || rec.model) === rec.model && same(r.params, rec.params);
+const isRec = r => !U && (r.m || rec.model) === rec.model && same(r.params, rec.params);
 const uq = (rows, k) => [...new Set(rows.map(r => r.params[k]))].sort((a, b) => a - b);
 const W = 560, H = 300, L = 46, RT = 14, T = 10, B = 38;
 const ticks = (a, b, n = 5) => Array.from({length: n + 1}, (_, i) => a + (b - a) * i / n);
@@ -86,19 +86,19 @@ function sweep(p) {
   const xs = uq(rows, p), at = r => ({x: r.params[p], y: r.metrics[O]});
   const marks = rows.filter(r => r.is_default).map(r => ({...at(r), tip: "Default<br>" + tipOf(r)}));
   const rr = RM.rows.find(r => same(r.params, rec.params));
-  marks.push({...at(rr), r: 1, tip: "Recommended<br>" + tipOf(rr)});
+  if (!U) marks.push({...at(rr), r: 1, tip: "Recommended<br>" + tipOf(rr)});
   const base = R.models.filter(m => m.baseline);
   const hl = base.map(m => ({y: m.baseline[O], c: C[R.models.indexOf(m)], t: `${esc(m.id)}: unprocessed audio, ${pct(m.baseline[O])}`}));
   const series = R.models.map((m, i) => ({c: C[i], dots: 1,
     pts: [...m.rows].sort((a, b) => a.params[p] - b.params[p]).map(r => [r.params[p], r.metrics[O], tipOf(r)])}));
   const leg = (R.models.length > 1 ? R.models.map((m, i) => key(`background:${C[i]}`, esc(m.id))) : [])
-    .concat(base.length ? [key("height:0;border-top:2px dashed var(--mut);border-radius:0;vertical-align:3px", "Unprocessed audio")] : [], ring, dot);
+    .concat(base.length ? [key("height:0;border-top:2px dashed var(--mut);border-radius:0;vertical-align:3px", "Unprocessed audio")] : [], ring, U ? [] : dot);
   return `<div class="leg">${leg.join("")}</div>` + line({xd: [xs[0], xs.at(-1)], yd: [0, Math.max(...ys) * 1.1], xt: xs, fx: v => +v.toFixed(2),
     xl: pn(p), yl: mn(O), series, hl, marks});
 }
 function stack() {
   const K = ["sub", "del", "ins"], C = ["var(--a)", "var(--a2)", "var(--a3)"], tot = m => K.reduce((s, k) => s + m[k], 0);
-  const rows = [["Unprocessed", RM.baseline], ["Default", rec.default_metrics], ["Recommended", rec.metrics]];
+  const rows = [["Unprocessed", RM.baseline], ["Default", rec.default_metrics], U ? ["Best setting", rec.best_metrics] : ["Recommended", rec.metrics]];
   const mx = Math.max(...rows.map(r => tot(r[1]))), bw = W - 110 - 60;
   const bars = rows.map(([n, m], i) => {
     let x = 110;
@@ -180,28 +180,29 @@ const none = `<p class="note">Every parameter has a single value, so there is no
   fig("Precision-recall curve", `AUROC ${RM.curves.auroc.toFixed(3)}, AUPRC ${RM.curves.auprc.toFixed(3)}.`, `<div class="leg">${ring}${dot}</div>${pr()}`)
 ] : [
   fig(mn(O) + (va[0] ? " by " + pn(va[0]) : ""), "Lower is better.", va[0] ? sweep(va[0]) : none),
-  fig("Error types", `for ${esc(rec.model)}, as a share of reference words.`, stack())
+  fig("Error types", `for ${esc(U ? rec.best_model : rec.model)}, as a share of reference words.`, stack())
 ];
-const sg = rec.significant, gainNote = sg ? "" : `<p class="note">The gain is not significant, so the recommendation is to keep the defaults. ` +
+const bestPoint = `${R.models.length > 1 ? esc(rec.best_model || rec.model) + ", " : ""}` +
+  `${R.params.map(p => `${pn(p)} ${pv(p, rec.best_params[p])}`).join(", ")} (${mn(O)} ${pct(rec.best_metrics[O])})`;
+const sg = rec.significant, gainNote = U ? `<p class="note">Best setting tested: ${bestPoint}.</p>` : sg ? "" : `<p class="note">The gain is not significant, so the recommendation is to keep the defaults. ` +
   `Best grid point, not separated ` +
-  `from the default: ${R.models.length > 1 ? esc(rec.best_model || rec.model) + ", " : ""}` +
-  `${R.params.map(p => `${pn(p)} ${pv(p, rec.best_params[p])}`).join(", ")} (${mn(O)} ${pct(rec.best_metrics[O])}).</p>`;
+  `from the default: ${bestPoint}.</p>`;
 $("#app").innerHTML = `<h1>SDK parameter tuning</h1><div class="meta">${esc([RM.loaded_id, R.dataset.name, R.dataset.clips + " clips",
   R.dataset.minutes != null && (+R.dataset.minutes).toFixed(1) + " min", "SDK " + R.sdk_version, R.stt && "STT " + R.stt,
   R.created.slice(0, 10)].filter(Boolean).join(" · "))}</div>` +
-  `<p class="verdict">${esc(rec.verdict)}</p>` +
-  sec(sg ? "Recommended parameters" : "Recommended parameters: keep the defaults",
-    `<div class="tiles">${R.models.length > 1 ? tile("Model", esc(rec.model), "", 1) : ""}` +
-    R.params.map(p => tile(pn(p), pv(p, rec.params[p]), (sg ? "default " : "keep default ") + pv(p, RM.default[p]))).join("") + `</div>` +
-    `<div class="tiles">${tile((sg ? "Gain in " : "Best grid point gain in ") + mn(O), dl(rec.delta) + " pp", "on all clips")}` +
-    tile("Held-out gain", dl(rec.cv_delta) + " pp", `95% CI ${dl(rec.ci[0])} to ${dl(rec.ci[1])} pp`) +
+  `<p class="verdict">${esc(rec.verdict)}</p>${rec.note ? `<p class="note">${esc(rec.note)}</p>` : ""}` +
+  sec(U ? "Recommended: leave enhancement off" : sg ? "Recommended parameters" : "Recommended parameters: keep the defaults",
+    (U ? "" : `<div class="tiles">${R.models.length > 1 ? tile("Model", esc(rec.model), "", 1) : ""}` +
+    R.params.map(p => tile(pn(p), pv(p, rec.params[p]), (sg ? "default " : "keep default ") + pv(p, RM.default[p]))).join("") + `</div>`) +
+    `<div class="tiles">${U ? "" : tile((sg ? "Gain in " : "Best grid point gain in ") + mn(O), dl(rec.delta) + " pp", "on all clips") +
+    tile("Held-out gain", dl(rec.cv_delta) + " pp", `95% CI ${dl(rec.ci[0])} to ${dl(rec.ci[1])} pp`)}` +
     R.metrics.map(m => tile(mn(m), pct(rec.metrics[m]), "default " + pct(rec.default_metrics[m]))).join("") + `</div>${gainNote}` +
     `<div class="snip"><pre id="code">${esc(rec.snippet)}</pre><button id="copy" class="noprint">Copy</button></div>`) +
   sec("Charts", `<div class="charts">${charts.join("")}</div>`) +
-  sec("All parameter combinations", `<div id="tbl"></div><p class="note">Shaded row: default. Highlighted row: recommended. ` +
+  sec("All parameter combinations", `<div id="tbl"></div><p class="note">Shaded row: default. ${U ? "" : "Highlighted row: recommended. "}` +
     `Click a header to sort. <button id="more" class="noprint"></button></p>`) +
   sec("Clips with the largest change", `<table><thead><tr><th>Clip</th>${hasMin ? "<th>Minutes</th>" : ""}<th>Default ${mn(O)}</th>` +
-    `<th>Recommended ${mn(O)}</th><th>Difference</th></tr></thead><tbody>${clipRows()}</tbody></table>`) +
+    `<th>${U ? "Unprocessed" : "Recommended"} ${mn(O)}</th><th>Difference</th></tr></thead><tbody>${clipRows()}</tbody></table>`) +
   `<p class="note" style="margin-top:32px">Method: grid search, pooled metric over all clips. ` +
   `Held-out gain scores each clip with the grid point chosen on the other folds; ` +
   `its interval is a paired bootstrap over clips. ` +
