@@ -8,8 +8,9 @@
 Developers building or debugging turn-taking and endpointing in Voice AI pipelines, segmenting recordings before transcription, or measuring speech coverage across a dataset.
 
 ## Requirements / dependencies
-- **Requires credential:** yes, an AIC SDK license key via `AIC_SDK_LICENSE_KEY`, `AIC_LICENSE_KEY` or `AIC_SDK_LICENSE`. Self-service keys at https://developers.ai-coustics.com.
+- **Requires credential:** yes, an AIC SDK license key via `AIC_SDK_LICENSE_KEY`, `AIC_LICENSE_KEY` or `AIC_SDK_LICENSE`. Self-service keys at https://developers.ai-coustics.com, or a temporary token from the ai-coustics MCP server (`https://mcp.ai-coustics.com/mcp`, tool `get_started`).
 - **Network:** reads the model catalog and downloads the model artifact on first run to `~/.cache/aic-models`. Offline use is possible with `--model-path`.
+- **Temporary token:** requesting one through the MCP server sends a short use-case description to ai-coustics. No audio is sent.
 - **Runtime:** `uv`, Python ≥ 3.11, `aic-sdk>=3.1.0`, CPU only.
 
 Do not paste the license key into prompts, logs or output. Use least-privilege keys and rotate as appropriate.

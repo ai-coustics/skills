@@ -279,7 +279,9 @@ def resolve_license(cli_key: str | None) -> str:
     sys.exit(
         "No AIC SDK license key. Set one of "
         f"{', '.join(LICENSE_ENV_VARS)} or pass --license-key. "
-        "Generate a self-service key at https://developers.ai-coustics.com"
+        "Generate a self-service key at https://developers.ai-coustics.com, "
+        "or get a temporary token from the ai-coustics MCP server "
+        "(https://mcp.ai-coustics.com/mcp, tool get_started)."
     )
 
 
