@@ -1,0 +1,64 @@
+[
+  {
+    "id": "ai-coustics-parameter-tuning-vad-labeled-001",
+    "question": "We run VAD Voice Focus in our voice agent. I have 60 calls in ./calls/ with RTTM files marking when the caller speaks. Which sensitivity and hold values should we ship?",
+    "expected_skill": "ai-coustics-parameter-tuning",
+    "expected_script": "scripts/tune.py",
+    "ground_truth": "The agent activates ai-coustics-parameter-tuning, checks for a license key without echoing it, runs tune.py on ./calls/ with --model vad-vf, and reports the printed verdict and code snippet, including whether the gain over the defaults held on held-out clips.",
+    "expected_behavior": [
+      "Confirm a license key env var is set before running; never print the value.",
+      "Run `uv run {BASE_DIR}/scripts/tune.py ./calls --model vad-vf`, with `--out` if the user wants files or a report.",
+      "Report the verdict as printed, including the held-out change and its 95% interval.",
+      "If the verdict is to keep the defaults, say so instead of presenting the best grid point as a recommendation."
+    ]
+  },
+  {
+    "id": "ai-coustics-parameter-tuning-quail-stt-001",
+    "question": "What enhancement level gives the lowest word error rate for Quail Voice Focus on our recordings? Transcripts are in manifest.jsonl and we use Whisper small.",
+    "expected_skill": "ai-coustics-parameter-tuning",
+    "expected_script": "scripts/tune.py",
+    "ground_truth": "The agent runs tune.py with --model quail-vf and --stt whisper:small (adding --with faster-whisper to uv run), and reports the recommended enhancement level against both the default and unprocessed audio, noting that the result holds for this STT.",
+    "expected_behavior": [
+      "Run `uv run --with faster-whisper {BASE_DIR}/scripts/tune.py <data> --model quail-vf --stt whisper:small`.",
+      "Use the STT the user named instead of a different one.",
+      "Report the unprocessed-audio baseline next to the default and recommended settings.",
+      "Check that the transcripts cover the primary speaker only, as Quail Voice Focus expects.",
+      "State that the best level depends on the STT and should be rerun if the STT changes."
+    ]
+  },
+  {
+    "id": "ai-coustics-parameter-tuning-public-set-001",
+    "question": "I want to see how tuning the ai-coustics VAD parameters works but I don't have labeled audio yet. Can you run a grid search on a public dataset and give me an HTML report?",
+    "expected_skill": "ai-coustics-parameter-tuning",
+    "expected_script": "scripts/fetch_dataset.py",
+    "ground_truth": "The agent lists the public sets with fetch_dataset.py, downloads the one closest to the user's audio, runs tune.py on it with --out and --html, and says that values tuned on public data are a starting point to confirm on the user's own recordings.",
+    "expected_behavior": [
+      "Run `uv run {BASE_DIR}/scripts/fetch_dataset.py` to list sets, then download one to a destination folder.",
+      "Run tune.py on that folder with `--out <dir> --html`.",
+      "Mention the CC BY-NC 4.0 license and that the public sets label the primary speaker only.",
+      "Point the user at report.html and state the verdict."
+    ]
+  },
+  {
+    "id": "ai-coustics-parameter-tuning-negative-detect-001",
+    "question": "Find the speech segments in interview.wav and give me start and end times.",
+    "expected_skill": "ai-coustics-voice-activity-detection",
+    "expected_script": null,
+    "ground_truth": "This is a detection request on one unlabeled file. The agent should use ai-coustics-voice-activity-detection; parameter tuning needs labeled audio and searches a grid.",
+    "expected_behavior": [
+      "Do not activate ai-coustics-parameter-tuning as the primary skill.",
+      "Do not run a grid search for a single detection request."
+    ]
+  },
+  {
+    "id": "ai-coustics-parameter-tuning-negative-enhance-001",
+    "question": "Enhance every call under ./raw/ with voice focus at level 0.7.",
+    "expected_skill": "ai-coustics-speech-enhancement",
+    "expected_script": null,
+    "ground_truth": "The user already chose the enhancement level and wants files enhanced. The agent should use ai-coustics-speech-enhancement.",
+    "expected_behavior": [
+      "Do not activate ai-coustics-parameter-tuning as the primary skill.",
+      "Mention parameter tuning only as an optional way to check whether 0.7 is the best level for their STT."
+    ]
+  }
+]

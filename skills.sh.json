@@ -16,6 +16,11 @@
       "title": "Voice Activity Detection",
       "description": "Detect speech, segment recordings, and tune turn-taking with the ai-coustics VAD models.",
       "skills": ["ai-coustics-voice-activity-detection"]
+    },
+    {
+      "title": "Parameter Tuning",
+      "description": "Find the SDK parameter values that score best on your own labeled audio.",
+      "skills": ["ai-coustics-parameter-tuning"]
     }
   ]
 }
