@@ -25,7 +25,7 @@ triggered the skill. Please do not include license keys or customer audio.
    uv run --with "pytest>=8" --with "numpy>=1.24" --with "pyyaml>=6" pytest tests/ -v
    ```
 
-5. Open a pull request. CI runs the first and last command.
+5. Open a pull request. CI runs the same commands.
 
 ## Changing an existing skill
 
