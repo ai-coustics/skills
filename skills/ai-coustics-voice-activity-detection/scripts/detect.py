@@ -77,6 +77,9 @@ from _aic_models import (
     resolve_or_fallback,
 )
 
+# aic-sdk 4 renamed ProcessorConfig; take whichever the installed SDK has.
+AudioConfig = aic.AudioConfig if hasattr(aic, "AudioConfig") else aic.ProcessorConfig
+
 MODEL_KIND = "vad"
 DEFAULT_MODEL = "vad-ms-16khz"            # family spec: newest VAD Multi Speaker at 16 kHz
 FALLBACK_MODEL = "vad-ms-2.1-xxs-16khz"   # used only when the manifest cannot be read
@@ -229,7 +232,7 @@ def apply_parameters(ctx, args) -> dict[str, float]:
 def analyze_file(model: aic.Model, license_key: str, path: Path, args,
                  model_label: str = "") -> tuple[FileResult, dict[str, float]]:
     samples, sample_rate = load_mono_audio(path)
-    config = aic.ProcessorConfig.optimal(model, sample_rate=sample_rate)
+    config = AudioConfig.optimal(model, sample_rate=sample_rate)
     try:
         vad = aic.Vad(model, license_key, config)
     except aic.ModelTypeUnsupportedError:

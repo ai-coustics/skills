@@ -19,7 +19,7 @@ Do not paste the license key into prompts, logs or output. Use least-privilege k
 - **Side effects:** writes to the output path the user names; creates the model cache directory on first run. Never overwrites the input.
 
 ## Known risks and mitigations
-- **Mono output:** SDK 3.x is mono-only; multi-channel input is downmixed. The skill states this up front.
+- **Mono output:** the SDK is mono-only; multi-channel input is downmixed. The skill states this up front.
 - **Model drift:** models are resolved against the live catalog for the installed SDK, so a retired id fails with the current list instead of an opaque SDK error.
 - **Data handling:** audio never leaves the machine; enhancement runs locally.
 

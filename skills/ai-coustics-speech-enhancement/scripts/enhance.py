@@ -31,7 +31,7 @@ Options:
   --model-path PATH       Local .aicmodel file (takes precedence over --model-name)
   --list-models           Print the enhancement models the installed SDK can load, then exit
   --enhancement-level F   0.0-1.0 (default: 1.0)
-  --workers N             Parallel processors for folder mode (default: 8)
+  --workers N             Parallel files in folder mode (default: 8)
   --license-key KEY       Override AIC_SDK_LICENSE_KEY / AIC_LICENSE_KEY / AIC_SDK_LICENSE
 """
 
@@ -39,6 +39,7 @@ import argparse
 import asyncio
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import aic_sdk as aic
@@ -59,13 +60,19 @@ from _aic_models import (
     resolve_or_fallback,
 )
 
+# aic-sdk 4 renamed these classes; take whichever the installed SDK has.
+if hasattr(aic, "Enhancer"):
+    Enhancer, AudioConfig, EnhancerParameter = aic.Enhancer, aic.AudioConfig, aic.EnhancerParameter
+else:
+    Enhancer, AudioConfig, EnhancerParameter = aic.Processor, aic.ProcessorConfig, aic.ProcessorParameter
+
 MODEL_KIND = "enhancement"
 
 # Family specs: a model id without the version. The helper resolves each to the
 # newest version the installed SDK can load, largest size when the size is omitted.
 DEFAULT_MODEL = "quail-vf-l-16khz"
 # Used only when the manifest cannot be read; the last id known to work.
-FALLBACK_MODEL = "quail-vf-2.2-l-16khz"
+FALLBACK_MODEL = "quail-vf-2.3-l-16khz"
 
 # Friendly aliases -> family spec. Product names follow docs.ai-coustics.com:
 # Quail Voice Focus (quail-vf), Quail Multi Speaker (quail-ms), Rook Multi Speaker (rook-ms).
@@ -137,32 +144,31 @@ def list_models() -> None:
 # Core processing
 # ---------------------------------------------------------------------------
 
-async def _process_chunk(processor: aic.ProcessorAsync, chunk: np.ndarray,
-                          buffer_size: int) -> np.ndarray:
+def _process_chunk(enhancer: Enhancer, chunk: np.ndarray, buffer_size: int) -> np.ndarray:
     valid = chunk.shape[0]
     if valid < buffer_size:  # only the final chunk needs zero-padding to a full block
         buf = np.zeros(buffer_size, dtype=np.float32)
         buf[:valid] = chunk
         chunk = buf
-    out = await processor.process_async(chunk)
+    out = enhancer.process(chunk)
     return out[:valid]
 
 
-async def _process_file(in_path: str, out_path: str, model: aic.Model,
-                        processor: aic.ProcessorAsync, enhancement_level: float) -> None:
+def _process_file(in_path: str, out_path: str, model: aic.Model,
+                  enhancer: Enhancer, enhancement_level: float) -> None:
     audio, fs = load_mono_audio(in_path)
 
-    config = aic.ProcessorConfig.optimal(model, sample_rate=fs)
-    await processor.initialize_async(config)
-    ctx = processor.get_context()
+    config = AudioConfig.optimal(model, sample_rate=fs)
+    enhancer.initialize(config)
+    ctx = enhancer.get_context()
     ctx.reset()
 
     try:
-        ctx.set_parameter(aic.ProcessorParameter.EnhancementLevel, enhancement_level)
+        ctx.set_parameter(EnhancerParameter.EnhancementLevel, enhancement_level)
     except aic.ParameterFixedError:
         pass  # model has a fixed enhancement level
 
-    # The processor's output lags its input by `latency` samples. Append that many
+    # The enhancer's output lags its input by `latency` samples. Append that many
     # zeros so the tail of the audio is flushed out, then drop the first `latency`
     # output samples: the result is aligned with the input and has the same length.
     latency = ctx.get_audio_delay()
@@ -172,7 +178,7 @@ async def _process_file(in_path: str, out_path: str, model: aic.Model,
     block_size = config.block_size
     for start in range(0, padded.shape[0], block_size):
         chunk = padded[start:start + block_size]
-        processed = await _process_chunk(processor, chunk, block_size)
+        processed = _process_chunk(enhancer, chunk, block_size)
         output[start:start + processed.shape[0]] = processed
 
     output = output[latency:]
@@ -180,20 +186,20 @@ async def _process_file(in_path: str, out_path: str, model: aic.Model,
     sf.write(out_path, output, fs)
 
 
-def make_processor(model: aic.Model, license_key: str) -> aic.ProcessorAsync:
-    """Create the async processor; explain clearly if the model is not an enhancement model."""
+def make_enhancer(model: aic.Model, license_key: str) -> Enhancer:
+    """Create the enhancer; explain clearly if the model is not an enhancement model."""
     try:
-        return aic.ProcessorAsync(model, license_key)
+        return Enhancer(model, license_key)
     except aic.ModelTypeUnsupportedError:
         sys.exit(
-            f"'{model.get_id()}' is not an enhancement model, so the SDK's processor refuses it. "
+            f"'{model.get_id()}' is not an enhancement model, so the SDK's enhancer refuses it. "
             "VAD models belong to the ai-coustics-voice-activity-detection skill and Tyto to "
             "ai-coustics-audio-insight. Run with --list-models to see enhancement models."
         )
 
 
 # ---------------------------------------------------------------------------
-# Folder mode: asyncio Queue + N worker coroutines
+# Folder mode: asyncio Queue + N workers, each running its file in a thread
 # ---------------------------------------------------------------------------
 
 async def _enhance_folder_async(file_pairs: list[tuple[str, str]], model: aic.Model,
@@ -207,16 +213,19 @@ async def _enhance_folder_async(file_pairs: list[tuple[str, str]], model: aic.Mo
         await queue.put(None)  # sentinels
     failed: list[str] = []
 
-    with tqdm(total=len(file_pairs), desc="Enhancing", unit="file") as pbar:
+    with (tqdm(total=len(file_pairs), desc="Enhancing", unit="file") as pbar,
+          ThreadPoolExecutor(n_workers) as pool):
+        loop = asyncio.get_running_loop()
+
         async def worker():
-            proc = make_processor(model, license_key)
+            enhancer = make_enhancer(model, license_key)
             while True:
                 item = await queue.get()
                 if item is None:
                     return
                 in_path, out_path = item
                 try:
-                    await _process_file(in_path, out_path, model, proc, enhancement_level)
+                    await loop.run_in_executor(pool, _process_file, in_path, out_path, model, enhancer, enhancement_level)
                 except Exception as e:
                     tqdm.write(f"ERROR {in_path}: {e}")
                     failed.append(in_path)
@@ -257,7 +266,7 @@ def main():
                              f"(default: {DEFAULT_MODEL} = newest Voice Focus L 16 kHz)")
     parser.add_argument("--list-models",       action="store_true", help="List loadable enhancement models and exit")
     parser.add_argument("--enhancement-level", type=float, default=1.0, help="EL 0.0-1.0 (default 1.0)")
-    parser.add_argument("--workers",           type=int,   default=8,   help="Parallel processors (folder mode)")
+    parser.add_argument("--workers",           type=int,   default=8,   help="Parallel files (folder mode)")
     parser.add_argument("--license-key",       default=None, help="Override AIC_SDK_LICENSE_KEY / AIC_LICENSE_KEY / AIC_SDK_LICENSE")
     args = parser.parse_args()
 
@@ -281,9 +290,7 @@ def main():
     model = load_model(args.model_path, args.model_name)
 
     if inp.is_file():
-        asyncio.run(_process_file(str(inp), out_path, model,
-                                  make_processor(model, license_key),
-                                  args.enhancement_level))
+        _process_file(str(inp), out_path, model, make_enhancer(model, license_key), args.enhancement_level)
         info = sf.info(out_path)
         print(f"Saved: {out_path}  ({info.duration:.2f}s, {info.samplerate}Hz)")
 

@@ -12,7 +12,7 @@ description: >
 license: MIT
 metadata:
   author: ai-coustics
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # Speech Enhancement — ai-coustics models via the AIC SDK
@@ -106,7 +106,7 @@ memory; they change.
 | `--model-path PATH` | No | Local `.aicmodel` file (takes precedence over `--model-name`) |
 | `--list-models` | No | Print loadable enhancement models and the current default resolution, then exit |
 | `--enhancement-level F` | No | 0.0–1.0, default `1.0` (ignored by models with a fixed level) |
-| `--workers N` | No | Parallel processors for folder mode, default `8` |
+| `--workers N` | No | Parallel files in folder mode, default `8` |
 | `--license-key KEY` | No | Override license key env var |
 
 ---
@@ -132,15 +132,15 @@ failed it ends with `Done with errors: N of M files failed` and a non-zero exit 
   the artifact version from `aic.get_compatible_model_version()`, rank by version then
   size. If the manifest is unreachable it falls back to the last id known to work and
   says so on stderr.
-- **Queue + N workers**: each worker owns one `ProcessorAsync`; picks the next file the
-  moment it finishes — no batch barrier.
+- **Queue + N workers**: each worker owns one `Enhancer`, runs it in a thread and picks
+  the next file the moment it finishes, with no batch barrier.
 - **Mono processing**: multi-channel input is downmixed before processing; output is
   mono at the input's sample rate.
-- **Latency compensation**: the processor's output lags its input by
+- **Latency compensation**: the enhancer's output lags its input by
   `get_audio_delay()` samples, so the script appends that many zeros to the input,
   processes, and drops the same number from the output head; the result is aligned with
   the input and has exactly its length.
-- **Type enforcement is the SDK's.** Passing a VAD or Tyto model fails at processor
+- **Type enforcement is the SDK's.** Passing a VAD or Tyto model fails at enhancer
   creation with `ModelTypeUnsupportedError`; the script explains and names the right skill.
 - **Recursive**: folder mode walks subdirectories and mirrors structure under `output/`.
 
@@ -161,8 +161,8 @@ failed it ends with `Done with errors: N of M files failed` and a non-zero exit 
 
 ## Reference
 
-- `references/sdk_api.md` — AIC SDK Python API cheat-sheet (model loading, async
-  processor, latency compensation, model resolution).
+- `references/sdk_api.md` — AIC SDK Python API cheat-sheet (model loading,
+  enhancer, latency compensation, model resolution).
 - Models: https://docs.ai-coustics.com/reference/sdk/models
 - Model renames: https://docs.ai-coustics.com/models/older-models/model-naming-changes
 - Catalog (machine-readable): https://artifacts.ai-coustics.io/manifest.json

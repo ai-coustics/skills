@@ -1,6 +1,8 @@
 import asyncio
 import importlib.util
 import sys
+import threading
+import types
 from pathlib import Path
 
 import numpy as np
@@ -73,19 +75,19 @@ def test_resolve_model_name_rejects_wrong_kind_and_retired(online):
     assert "quail-vf-2.2-l-16khz" in str(e.value)
 
 
-def test_make_processor_explains_type_errors(monkeypatch):
+def test_make_enhancer_explains_type_errors(monkeypatch):
     class Boom(Exception):
         pass
     monkeypatch.setattr(enhance.aic, "ModelTypeUnsupportedError", Boom)
 
     def raising(model, key):
         raise Boom()
-    monkeypatch.setattr(enhance.aic, "ProcessorAsync", raising)
+    monkeypatch.setattr(enhance, "Enhancer", raising)
 
     class M:
         def get_id(self): return "vad-x"
     with pytest.raises(SystemExit) as e:
-        enhance.make_processor(M(), "k")
+        enhance.make_enhancer(M(), "k")
     assert "not an enhancement model" in str(e.value)
 
 
@@ -102,7 +104,7 @@ def test_resolve_model_name_offline_never_swaps_family(monkeypatch, capsys):
 
 
 def test_process_file_output_is_aligned_with_input(tmp_path, monkeypatch):
-    """The processor delays by D samples; the written file must line up with the input."""
+    """The enhancer delays by D samples; the written file must line up with the input."""
     delay, block = 3, 4
     audio = np.arange(1, 11, dtype=np.float32)  # 10 samples, not a multiple of the block
 
@@ -112,11 +114,11 @@ def test_process_file_output_is_aligned_with_input(tmp_path, monkeypatch):
         def get_audio_delay(self): return delay
 
     class DelayLine:
-        """Pure delay of `delay` samples, block by block, like the SDK processor."""
+        """Pure delay of `delay` samples, block by block, like the SDK enhancer."""
         def __init__(self): self.tail = np.zeros(delay, dtype=np.float32)
-        async def initialize_async(self, _cfg): pass
+        def initialize(self, _cfg): pass
         def get_context(self): return Ctx()
-        async def process_async(self, buf):
+        def process(self, buf):
             assert len(buf) == block  # always fed full blocks
             stream = np.concatenate([self.tail, buf])
             self.tail = stream[-delay:].copy()
@@ -126,10 +128,27 @@ def test_process_file_output_is_aligned_with_input(tmp_path, monkeypatch):
         block_size = block
 
     written = {}
-    monkeypatch.setattr(enhance.aic.ProcessorConfig, "optimal", lambda model, sample_rate: Cfg())
+    monkeypatch.setattr(enhance, "AudioConfig", types.SimpleNamespace(optimal=lambda model, sample_rate: Cfg()))
     monkeypatch.setattr(enhance, "load_mono_audio", lambda _p: (audio, 16000))
     monkeypatch.setattr(enhance.sf, "write", lambda path, data, fs: written.update(data=np.asarray(data), fs=fs))
 
-    asyncio.run(enhance._process_file("in.wav", str(tmp_path / "out.wav"), object(), DelayLine(), 1.0))
+    enhance._process_file("in.wav", str(tmp_path / "out.wav"), object(), DelayLine(), 1.0)
     np.testing.assert_array_equal(written["data"], audio)
     assert written["fs"] == 16000
+
+
+def test_enhance_folder_runs_files_in_parallel_and_survives_failures(monkeypatch):
+    both_running = threading.Barrier(2, timeout=10)
+    enhancers = []
+
+    def process(in_path, out_path, model, enhancer, level):
+        enhancers.append(enhancer)
+        both_running.wait()
+        if in_path == "bad.wav":
+            raise RuntimeError("unreadable")
+
+    monkeypatch.setattr(enhance, "make_enhancer", lambda model, key: object())
+    monkeypatch.setattr(enhance, "_process_file", process)
+    pairs = [("good.wav", "a"), ("bad.wav", "b")]
+    assert asyncio.run(enhance._enhance_folder_async(pairs, object(), "k", 1.0, 2)) == ["bad.wav"]
+    assert len({id(e) for e in enhancers}) == 2  # an enhancer holds stream state, so workers never share one

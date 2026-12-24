@@ -22,7 +22,7 @@
       "Use folder mode with both input and output directories, not a per-file loop.",
       "Pass --enhancement-level 0.7.",
       "Set --workers based on the number of files, capped at 16.",
-      "Mention that SDK 3.x output is mono at the input sample rate."
+      "Mention that the output is mono at the input sample rate."
     ]
   },
   {
