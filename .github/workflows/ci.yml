@@ -24,3 +24,12 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: pytest (SDK stubbed, no license key needed)
         run: uv run --with "pytest>=8" --with "numpy>=1.24" --with "pyyaml>=6" pytest tests/ -v
+
+  sdk:
+    name: SDK names
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Scripts only use names the real SDK has (newest and oldest supported)
+        run: uv run scripts/check_sdk_names.py

@@ -226,7 +226,7 @@ def test_analyze_file_end_to_end_with_fake_sdk(monkeypatch):
 
     monkeypatch.setattr(detect.aic, "Vad", FakeVad)
     monkeypatch.setattr(detect.aic, "VadParameter", FakeParam())
-    monkeypatch.setattr(detect.aic.ProcessorConfig, "optimal", lambda model, sample_rate: FakeConfig())
+    monkeypatch.setattr(detect, "AudioConfig", types.SimpleNamespace(optimal=lambda model, sample_rate: FakeConfig()))
     # 7 samples at 4 Hz -> 4 blocks of 2 (last one zero-padded); 1.75 s of audio.
     monkeypatch.setattr(detect, "load_mono_audio", lambda p: (np.ones(7, dtype=np.float32), 4))
 
@@ -266,7 +266,7 @@ def test_analyze_file_flushes_trailing_delay_so_final_speech_is_not_cut(monkeypa
 
     monkeypatch.setattr(detect.aic, "Vad", FakeVad)
     monkeypatch.setattr(detect.aic, "VadParameter", FakeParam())
-    monkeypatch.setattr(detect.aic.ProcessorConfig, "optimal", lambda model, sample_rate: FakeConfig())
+    monkeypatch.setattr(detect, "AudioConfig", types.SimpleNamespace(optimal=lambda model, sample_rate: FakeConfig()))
     monkeypatch.setattr(detect, "load_mono_audio", lambda p: (np.ones(8, dtype=np.float32), 4))
     args = types.SimpleNamespace(sensitivity=None, speech_hold=None, min_speech=None, model_path=None, model_name="ms")
 

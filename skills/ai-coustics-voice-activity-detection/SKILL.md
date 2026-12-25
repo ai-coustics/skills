@@ -14,7 +14,7 @@ description: >
 license: MIT
 metadata:
   author: ai-coustics
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # Voice Activity Detection — ai-coustics VAD via the AIC SDK
@@ -153,7 +153,7 @@ non-zero after writing the outputs for the rest.
   the artifact version from `aic.get_compatible_model_version()`, pick the newest build
   of the requested family. Falls back to the last known id if the manifest is
   unreachable and says so on stderr.
-- **Dedicated `aic.Vad`.** `aic.Vad(model, license_key, aic.ProcessorConfig.optimal(model,
+- **Dedicated `aic.Vad`.** `aic.Vad(model, license_key, aic.AudioConfig.optimal(model,
   sample_rate=fs))`, fed mono float32 blocks of `config.block_size`; after each block
   the script reads `raw_vad_probability()` and `is_speech_detected()`. The last block is
   zero-padded.
@@ -162,7 +162,7 @@ non-zero after writing the outputs for the rest.
 - **One `Vad` per file** so folders with mixed sample rates work; the model is loaded once.
 - **Type enforcement is the SDK's.** Passing an enhancement or Tyto model fails at
   `aic.Vad` creation; the script explains and names the right skill.
-- **Real-time.** For live streams use `aic.Vad` (or `aic.VadAsync`) beside your
+- **Real-time.** For live streams use `aic.Vad` beside your
   enhancement processor on the **same original input block**, never on the enhanced
   output. This skill covers offline files only.
 

@@ -1,9 +1,11 @@
 # AIC SDK Python API cheat-sheet
 
-Written against the `aic-sdk` 3.x Python binding. It deliberately avoids naming model
-versions: read those from the SDK and the manifest at run time (see "Model resolution").
+Written against the `aic-sdk` 4.x Python binding. In 3.x, `Enhancer`, `AudioConfig` and
+`EnhancerParameter` are named `Processor`, `ProcessorConfig` and `ProcessorParameter`.
+It deliberately avoids naming model versions: read those from the SDK and the manifest at
+run time (see "Model resolution").
 Authoritative reference: https://docs.ai-coustics.com/reference/sdk/models and the
-Python migration guides under https://docs.ai-coustics.com/reference/deprecated/.
+upgrade guide at https://docs.ai-coustics.com/reference/sdk/upgrading.
 
 ## Versions the SDK exposes
 ```python
@@ -23,7 +25,7 @@ manifest lists it under that version. This is the only compatibility rule you ne
    `quail-vf-2.2-l-16khz`. Family specs leave the version out; resolve to the newest,
    then the largest size.
 4. Model type is inferred from the family: `vad-*` → `aic.Vad`, `tyto-*` →
-   `aic.FileAnalyzer` / `aic.Analyzer`, everything else → `aic.Processor`. The SDK
+   `aic.FileAnalyzer` / `aic.Analyzer`, everything else → `aic.Enhancer`. The SDK
    enforces this at object creation with `ModelTypeUnsupportedError`.
 
 ## Model loading
@@ -40,22 +42,23 @@ model.get_optimal_block_size()    # samples at the optimal rate
 ```
 `ModelDownloadError` means the id is not published for this SDK's artifact version.
 
-## Enhancement: async processor
+## Enhancement
 ```python
-processor = aic.ProcessorAsync(model, license_key)      # ModelTypeUnsupportedError if not an enhancement model
+enhancer = aic.Enhancer(model, license_key)              # ModelTypeUnsupportedError if not an enhancement model
 
-config = aic.ProcessorConfig.optimal(model, sample_rate=fs)   # non-native rates are resampled internally
-await processor.initialize_async(config)
+config = aic.AudioConfig.optimal(model, sample_rate=fs)   # non-native rates are resampled internally
+enhancer.initialize(config)
 
-ctx = processor.get_context()
+ctx = enhancer.get_context()
 ctx.reset()                                              # clear state between files/streams
 
 try:
-    ctx.set_parameter(aic.ProcessorParameter.EnhancementLevel, 1.0)   # 0.0–1.0
+    ctx.set_parameter(aic.EnhancerParameter.EnhancementLevel, 1.0)   # 0.0–1.0
 except aic.ParameterFixedError:
     pass                                                 # model has a fixed level
 ```
-A synchronous `aic.Processor` has the same surface without `_async`.
+In asyncio code, call `await asyncio.to_thread(enhancer.process, block)`: `process()`
+releases the GIL. Await each block before sending the next one of the same stream.
 
 ## Latency compensation
 `get_audio_delay()` is how many samples the processed audio leaves `process()` *behind*
@@ -75,7 +78,7 @@ for start in range(0, padded.shape[0], block_size):
     chunk = padded[start:start + block_size]
     buf = np.zeros(block_size, dtype=np.float32)
     buf[:chunk.shape[0]] = chunk
-    out_chunk = await processor.process_async(buf)
+    out_chunk = enhancer.process(buf)
     output[start:start + chunk.shape[0]] = out_chunk[:chunk.shape[0]]
 ```
 
@@ -85,7 +88,7 @@ for start in range(0, padded.shape[0], block_size):
 
 ## VAD (dedicated class; see the ai-coustics-voice-activity-detection skill)
 ```python
-config = aic.ProcessorConfig.optimal(vad_model, sample_rate=fs)
+config = aic.AudioConfig.optimal(vad_model, sample_rate=fs)
 vad = aic.Vad(vad_model, license_key, config)
 ctx = vad.get_context()          # is_speech_detected(), raw_vad_probability(),
                                  # get_prediction_delay() in samples, get/set_parameter

@@ -21,10 +21,11 @@ triggered the skill. Please do not include license keys or customer audio.
 
    ```bash
    uv run scripts/validate_skills.py
+   uv run scripts/check_sdk_names.py
    uv run --with "pytest>=8" --with "numpy>=1.24" --with "pyyaml>=6" pytest tests/ -v
    ```
 
-5. Open a pull request. CI runs the same two commands.
+5. Open a pull request. CI runs the same commands.
 
 ## Changing an existing skill
 

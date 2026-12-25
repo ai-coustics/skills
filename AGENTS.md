@@ -102,6 +102,7 @@ Skills must work with the newest SDK and the newest models without edits.
 
 ```bash
 uv run scripts/validate_skills.py
+uv run scripts/check_sdk_names.py
 uv run --with "pytest>=8" --with "numpy>=1.24" --with "pyyaml>=6" pytest tests/ -v
 ```
 
